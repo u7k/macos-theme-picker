@@ -13,6 +13,12 @@ import { commandExists, runFile } from "../lib/process";
 import { getSnapshotValue, restoreSnapshotFiles, snapshotFile, snapshotValue } from "../lib/snapshots";
 import { loadCustomIntegrationAdapters } from "../lib/custom-integrations";
 import {
+  CHROME_EXTENSIONS_URL,
+  CHROME_THEME_SETUP_INSTRUCTIONS,
+  chromeThemeDirectory,
+  renderChromeTheme,
+} from "../lib/chrome-theme";
+import {
   renderYaziFlavor,
   renderYaziTmTheme,
   updateStarshipConfig,
@@ -62,6 +68,15 @@ const TARGETS: Array<Omit<ThemeTarget, "detected"> & { detect: () => Promise<boo
     detail: "Theme wallpaper",
     icon: "Finder",
     detect: async () => true,
+  },
+  {
+    id: "chrome",
+    name: "Google Chrome",
+    kind: "gui",
+    group: "browser",
+    detail: "Load unpacked once, then Reload after changes",
+    icon: "Google Chrome",
+    detect: () => appExists("Google Chrome.app"),
   },
   {
     id: "terminal",
@@ -218,6 +233,8 @@ async function applyTarget(target: ThemeTarget, theme: ThemeDefinition) {
       case "wallpaper":
         await applyWallpaper(theme);
         break;
+      case "chrome":
+        return await applyChrome(target, theme);
       case "terminal":
         await applyTerminal(theme);
         break;
@@ -279,6 +296,7 @@ async function restoreTarget(target: ThemeTarget) {
     if (target.id === "appearance") await restoreAppearance();
     else if (target.id === "accent") await restoreAccent();
     else if (target.id === "wallpaper") await restoreWallpaper();
+    else if (target.id === "chrome") return await restoreChrome(target);
     else if (target.id === "terminal") await restoreTerminal();
     else if (target.id === "iterm2") {
       await restoreITerm2();
@@ -321,6 +339,80 @@ async function appExists(appName: string, systemUtilities = false): Promise<bool
 
 async function appExistsAny(appNames: string[]): Promise<boolean> {
   return (await Promise.all(appNames.map((appName) => appExists(appName)))).some(Boolean);
+}
+
+async function applyChrome(target: ThemeTarget, theme: ThemeDefinition) {
+  const directory = chromeThemeDirectory(environment.supportPath);
+  const manifestPath = path.join(directory, "manifest.json");
+  const firstSetup = !(await pathExists(manifestPath));
+  await ensureDirectory(directory);
+  await atomicWrite(manifestPath, renderChromeTheme(theme));
+
+  try {
+    await runFile("/usr/bin/open", ["-R", manifestPath]);
+    await wait(900);
+  } catch {
+    // The result screen still exposes the generated file and setup instructions.
+  }
+
+  let opened = true;
+  try {
+    await openChromeExtensions();
+  } catch {
+    opened = false;
+  }
+
+  return {
+    targetId: target.id,
+    targetName: target.name,
+    status: "applied" as const,
+    message: firstSetup
+      ? "First setup: click Load unpacked and choose the revealed chrome-theme folder"
+      : opened
+        ? "Theme files updated; click Reload on Theme Picker — Chrome"
+        : "Theme files updated; open chrome://extensions manually and click Reload",
+    actionRequired: true,
+    followUp: {
+      openUrl: CHROME_EXTENSIONS_URL,
+      application: "Google Chrome",
+      revealPath: manifestPath,
+      copyPath: directory,
+      instructions: `${CHROME_THEME_SETUP_INSTRUCTIONS}\n\nTheme folder:\n${directory}`,
+    },
+  };
+}
+
+async function restoreChrome(target: ThemeTarget) {
+  let opened = true;
+  try {
+    await openChromeExtensions();
+  } catch {
+    opened = false;
+  }
+  return {
+    targetId: target.id,
+    targetName: target.name,
+    status: "applied" as const,
+    message: opened
+      ? "Remove Theme Picker — Chrome to return to Chrome's default theme"
+      : "Open chrome://extensions and remove Theme Picker — Chrome",
+    actionRequired: true,
+    followUp: {
+      openUrl: CHROME_EXTENSIONS_URL,
+      application: "Google Chrome",
+      revealPath: path.join(chromeThemeDirectory(environment.supportPath), "manifest.json"),
+      copyPath: chromeThemeDirectory(environment.supportPath),
+      instructions: CHROME_THEME_SETUP_INSTRUCTIONS,
+    },
+  };
+}
+
+async function openChromeExtensions(): Promise<void> {
+  await runFile("/usr/bin/open", ["-a", "Google Chrome", CHROME_EXTENSIONS_URL]);
+}
+
+async function wait(milliseconds: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
 function result(

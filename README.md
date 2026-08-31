@@ -21,6 +21,7 @@ Theme Picker is a Raycast extension that brings the [built-in Omarchy themes](ht
 | Group            | Applications and settings                                     |
 | ---------------- | ------------------------------------------------------------- |
 | macOS            | Light/dark appearance, system accent color, desktop wallpaper |
+| Browsers         | Google Chrome                                                 |
 | Terminals        | Terminal, Warp, Ghostty, iTerm2, Alacritty, Kitty, WezTerm    |
 | Editors and IDEs | Visual Studio Code, Cursor, Xcode                             |
 | Terminal tools   | Neovim, Starship, Yazi, btop                                  |
@@ -30,6 +31,18 @@ Terminal, Warp, Ghostty, iTerm2, Alacritty, Kitty, WezTerm, VS Code, and Cursor 
 Some applications may need to be restarted before a new theme appears. Theme Picker reports restart requirements per integration and never force-quits an app.
 
 Starship keeps the existing prompt layout and module configuration while switching its active palette to generated theme colors. Yazi receives a generated `theme-picker.yazi` flavor with matching interface, status, file, and text colors; restart an open Yazi session to load it.
+
+### Google Chrome
+
+Theme Picker generates a permissionless Manifest V3 theme named **Theme Picker — Chrome**. Chrome requires one manual setup step:
+
+1. Apply a theme with Google Chrome selected.
+2. Theme Picker reveals the generated `chrome-theme` folder in Finder, then opens `chrome://extensions`.
+3. Enable **Developer mode**, select **Load unpacked**, and choose the revealed folder rather than its `manifest.json` file.
+
+After later theme changes, click **Reload** on the Theme Picker — Chrome card. Theme Picker updates only its generated manifest; it does not read or edit Chrome profiles, preferences, browsing data, extensions, or enterprise policies. Repeat the one-time Load unpacked step in every Chrome profile where the theme should be available.
+
+To restore Chrome, open **Manage Theme Integrations → Google Chrome → Restore Original**, then remove Theme Picker — Chrome. Chrome returns to its default theme. If you previously used a Chrome Web Store theme, select or reinstall it afterward. The generated folder is intentionally kept in place until you remove the unpacked theme.
 
 ## Run locally
 
@@ -108,7 +121,7 @@ The extension never injects the prompt through private UI automation. Paste the 
 - Theme Picker never asks for, receives, or stores your password and does not use `sudo`.
 - Native macOS permission or authentication prompts remain under your control.
 - Permission failures link to the relevant Privacy & Security settings; other errors can be copied for diagnosis.
-- **Manage Theme Integrations → Restore Original** restores integrations with an available snapshot.
+- **Manage Theme Integrations → Restore Original** restores integrations with an available snapshot. Chrome uses a guided removal flow because Chrome does not provide a safe API for reactivating the previous theme.
 
 ## Development
 

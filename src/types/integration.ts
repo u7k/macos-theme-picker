@@ -1,7 +1,15 @@
 import type { ThemeDefinition } from "./theme";
 
 export type TargetKind = "system" | "gui" | "tui" | "custom";
-export type TargetGroup = "system" | "terminal" | "developer" | "tui" | "custom";
+export type TargetGroup = "system" | "browser" | "terminal" | "developer" | "tui" | "custom";
+
+export interface ApplyFollowUp {
+  openUrl?: string;
+  application?: string;
+  revealPath?: string;
+  copyPath?: string;
+  instructions?: string;
+}
 
 export interface ThemeTarget {
   id: string;
@@ -20,6 +28,8 @@ export interface ApplyResult {
   status: "applied" | "skipped" | "failed";
   message: string;
   restartRequired?: boolean;
+  actionRequired?: boolean;
+  followUp?: ApplyFollowUp;
 }
 
 export interface ThemeAdapter {

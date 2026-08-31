@@ -1,5 +1,17 @@
-import { Action, ActionPanel, Alert, confirmAlert, Detail, Icon, List, showToast, Toast } from "@raycast/api";
+import {
+  Action,
+  ActionPanel,
+  Alert,
+  confirmAlert,
+  Detail,
+  environment,
+  Icon,
+  List,
+  showToast,
+  Toast,
+} from "@raycast/api";
 import { rm } from "node:fs/promises";
+import path from "node:path";
 import { useCallback, useEffect, useState } from "react";
 import { buildAdapters } from "./adapters";
 import {
@@ -11,6 +23,13 @@ import {
 import { hasSnapshot } from "./lib/snapshots";
 import type { CustomIntegrationManifest } from "./types/custom-integration";
 import type { ThemeAdapter } from "./types/integration";
+import {
+  CHROME_EXTENSIONS_URL,
+  CHROME_THEME_SETUP_INSTRUCTIONS,
+  chromeThemeDirectory,
+} from "./lib/chrome-theme";
+import { runFile } from "./lib/process";
+import { pathExists } from "./lib/fs";
 
 interface Candidate {
   path: string;
@@ -93,7 +112,17 @@ function IntegrationItem({
   onChanged: () => Promise<void>;
 }) {
   const [restorable, setRestorable] = useState(false);
-  useEffect(() => void hasSnapshot(adapter.target.id).then(setRestorable), [adapter.target.id]);
+  const isChrome = adapter.target.id === "chrome";
+  const chromeDirectory = chromeThemeDirectory(environment.supportPath);
+  const chromeManifest = path.join(chromeDirectory, "manifest.json");
+  const chromeInstructions = `${CHROME_THEME_SETUP_INSTRUCTIONS}\n\nTheme folder:\n${chromeDirectory}`;
+  useEffect(
+    () =>
+      void Promise.all([hasSnapshot(adapter.target.id), isChrome ? pathExists(chromeManifest) : false]).then(
+        ([snapshot, generatedChromeTheme]) => setRestorable(snapshot || generatedChromeTheme),
+      ),
+    [adapter.target.id, chromeManifest, isChrome],
+  );
   return (
     <List.Item
       icon={adapter.target.kind === "custom" ? Icon.Wand : Icon.AppWindow}
@@ -115,10 +144,23 @@ function IntegrationItem({
                 const result = await adapter.restore();
                 await showToast({
                   style: result.status === "failed" ? Toast.Style.Failure : Toast.Style.Success,
-                  title: result.message,
+                  title: result.actionRequired ? `${adapter.target.name}: action required` : result.message,
+                  message: result.actionRequired ? result.message : undefined,
                 });
               }}
             />
+          ) : null}
+          {isChrome ? (
+            <Action title="Open Chrome Extensions" icon={Icon.Globe} onAction={openChromeExtensions} />
+          ) : null}
+          {isChrome && restorable ? (
+            <Action.ShowInFinder title="Show Folder for Load Unpacked" path={chromeManifest} />
+          ) : null}
+          {isChrome ? (
+            <Action.CopyToClipboard title="Copy Theme Folder Path" content={chromeDirectory} />
+          ) : null}
+          {isChrome ? (
+            <Action.CopyToClipboard title="Copy Setup Instructions" content={chromeInstructions} />
           ) : null}
           {custom ? (
             <Action.CopyToClipboard title="Copy Integration JSON" content={JSON.stringify(custom, null, 2)} />
@@ -145,6 +187,18 @@ function IntegrationItem({
       }
     />
   );
+}
+
+async function openChromeExtensions(): Promise<void> {
+  try {
+    await runFile("/usr/bin/open", ["-a", "Google Chrome", CHROME_EXTENSIONS_URL]);
+  } catch (error) {
+    await showToast({
+      style: Toast.Style.Failure,
+      title: "Could not open Chrome Extensions",
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 function CandidateReview({

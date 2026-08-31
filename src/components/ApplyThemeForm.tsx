@@ -14,11 +14,13 @@ import { buildAdapters } from "../adapters";
 import type { ApplyResult, TargetGroup, ThemeAdapter } from "../types/integration";
 import type { ThemeDefinition } from "../types/theme";
 import { createCodexHandoff } from "../lib/codex-handoff";
+import { runFile } from "../lib/process";
 
 const SELECTION_KEY = "selected-targets-v3";
 const LEGACY_SELECTION_KEY = "selected-targets-v2";
 const GROUPS: Array<{ id: TargetGroup; title: string; description: string }> = [
   { id: "system", title: "System", description: "macOS appearance and desktop" },
+  { id: "browser", title: "Browsers", description: "Browser frame, tabs, toolbar, and new tab page" },
   { id: "terminal", title: "Terminal Emulators", description: "Detected terminals and active sessions" },
   { id: "developer", title: "Editors & IDEs", description: "Code editor color schemes" },
   { id: "tui", title: "Terminal Tools", description: "Command-line interfaces" },
@@ -242,9 +244,37 @@ function ApplyResults({
           }
           title={result.targetName}
           subtitle={result.message}
-          accessories={result.restartRequired ? [{ text: "Restart required" }] : undefined}
+          accessories={
+            result.actionRequired
+              ? [{ text: "Action required" }]
+              : result.restartRequired
+                ? [{ text: "Restart required" }]
+                : undefined
+          }
           actions={
             <ActionPanel>
+              {result.followUp?.revealPath ? (
+                <Action.ShowInFinder
+                  title="Show Folder for Load Unpacked"
+                  path={result.followUp.revealPath}
+                />
+              ) : null}
+              {result.followUp?.openUrl ? (
+                <Action
+                  title={result.targetId === "chrome" ? "Open Chrome Extensions" : "Open Follow-Up"}
+                  icon={Icon.Globe}
+                  onAction={() => openFollowUp(result)}
+                />
+              ) : null}
+              {result.followUp?.copyPath ? (
+                <Action.CopyToClipboard title="Copy Theme Folder Path" content={result.followUp.copyPath} />
+              ) : null}
+              {result.followUp?.instructions ? (
+                <Action.CopyToClipboard
+                  title="Copy Setup Instructions"
+                  content={result.followUp.instructions}
+                />
+              ) : null}
               <Action title="Done" icon={Icon.Check} onAction={onDone} />
               {result.status === "failed" ? (
                 <Action.CopyToClipboard title="Copy Error Details" content={result.message} />
@@ -261,6 +291,21 @@ function ApplyResults({
       ))}
     </List>
   );
+}
+
+async function openFollowUp(result: ApplyResult): Promise<void> {
+  const followUp = result.followUp;
+  if (!followUp?.openUrl) return;
+  try {
+    const args = followUp.application ? ["-a", followUp.application, followUp.openUrl] : [followUp.openUrl];
+    await runFile("/usr/bin/open", args);
+  } catch (error) {
+    await showToast({
+      style: Toast.Style.Failure,
+      title: "Could not open the follow-up page",
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 function isPermissionFailure(message: string): boolean {
