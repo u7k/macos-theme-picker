@@ -13,6 +13,12 @@ import { commandExists, runFile } from "../lib/process";
 import { getSnapshotValue, restoreSnapshotFiles, snapshotFile, snapshotValue } from "../lib/snapshots";
 import { loadCustomIntegrationAdapters } from "../lib/custom-integrations";
 import {
+  renderYaziFlavor,
+  renderYaziTmTheme,
+  updateStarshipConfig,
+  updateYaziThemeConfig,
+} from "../lib/tui-theme";
+import {
   renderAlacrittyTheme,
   renderITermDynamicProfile,
   renderKittyTheme,
@@ -159,6 +165,23 @@ const TARGETS: Array<Omit<ThemeTarget, "detected"> & { detect: () => Promise<boo
     detect: () => commandExists("nvim"),
   },
   {
+    id: "starship",
+    name: "Starship",
+    kind: "tui",
+    group: "tui",
+    detail: "Active prompt palette",
+    detect: () => commandExists("starship"),
+  },
+  {
+    id: "yazi",
+    name: "Yazi",
+    kind: "tui",
+    group: "tui",
+    detail: "Generated flavor and text colors",
+    restartRequired: true,
+    detect: () => commandExists("yazi"),
+  },
+  {
     id: "btop",
     name: "btop",
     kind: "tui",
@@ -227,6 +250,12 @@ async function applyTarget(target: ThemeTarget, theme: ThemeDefinition) {
         break;
       case "nvim":
         await applyNeovim(theme);
+        break;
+      case "starship":
+        await applyStarship(theme);
+        break;
+      case "yazi":
+        await applyYazi(theme);
         break;
       case "btop":
         await applyBtop(theme);
@@ -693,6 +722,35 @@ async function applyNeovim(theme: ThemeDefinition): Promise<void> {
     lines.push(`vim.api.nvim_set_hl(0, ${JSON.stringify(group)}, { ${attributes.join(", ")} })`);
   }
   await atomicWrite(target, `${lines.join("\n")}\n`);
+}
+
+async function applyStarship(theme: ThemeDefinition): Promise<void> {
+  const configPath = process.env.STARSHIP_CONFIG
+    ? resolveHomePath(process.env.STARSHIP_CONFIG)
+    : path.join(process.env.XDG_CONFIG_HOME ?? path.join(home, ".config"), "starship.toml");
+  await snapshotFile("starship", configPath);
+  const existing = (await pathExists(configPath)) ? await readFile(configPath, "utf8") : "";
+  await atomicWrite(configPath, updateStarshipConfig(existing, theme));
+}
+
+async function applyYazi(theme: ThemeDefinition): Promise<void> {
+  const directory = path.join(process.env.XDG_CONFIG_HOME ?? path.join(home, ".config"), "yazi");
+  const themePath = path.join(directory, "theme.toml");
+  const flavorPath = path.join(directory, "flavors", "theme-picker.yazi", "flavor.toml");
+  const syntaxPath = path.join(directory, "flavors", "theme-picker.yazi", "tmtheme.xml");
+  await snapshotFile("yazi", themePath);
+  await snapshotFile("yazi", flavorPath);
+  await snapshotFile("yazi", syntaxPath);
+  const existing = (await pathExists(themePath)) ? await readFile(themePath, "utf8") : "";
+  await atomicWrite(flavorPath, renderYaziFlavor(theme));
+  await atomicWrite(syntaxPath, renderYaziTmTheme(theme));
+  await atomicWrite(themePath, updateYaziThemeConfig(existing));
+}
+
+function resolveHomePath(value: string): string {
+  if (value === "~") return home;
+  if (value.startsWith("~/")) return path.join(home, value.slice(2));
+  return path.resolve(value);
 }
 
 async function applyBtop(theme: ThemeDefinition): Promise<void> {

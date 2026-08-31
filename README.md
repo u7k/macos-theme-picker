@@ -23,11 +23,13 @@ Theme Picker is a Raycast extension that brings the [built-in Omarchy themes](ht
 | macOS            | Light/dark appearance, system accent color, desktop wallpaper |
 | Terminals        | Terminal, Warp, Ghostty, iTerm2, Alacritty, Kitty, WezTerm    |
 | Editors and IDEs | Visual Studio Code, Cursor, Xcode                             |
-| Terminal tools   | Neovim, btop                                                  |
+| Terminal tools   | Neovim, Starship, Yazi, btop                                  |
 
 Terminal, Warp, Ghostty, iTerm2, Alacritty, Kitty, WezTerm, VS Code, and Cursor receive the same canonical ANSI 0–15 role mapping as the bundled palettes. Terminal preserves its ANSI table because macOS does not expose it through Terminal's scripting interface, while its background, foreground, bold, and cursor colors are applied to the default profile and every open tab.
 
 Some applications may need to be restarted before a new theme appears. Theme Picker reports restart requirements per integration and never force-quits an app.
+
+Starship keeps the existing prompt layout and module configuration while switching its active palette to generated theme colors. Yazi receives a generated `theme-picker.yazi` flavor with matching interface, status, file, and text colors; restart an open Yazi session to load it.
 
 ## Run locally
 
