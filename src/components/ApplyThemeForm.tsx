@@ -22,7 +22,7 @@ const GROUPS: Array<{ id: TargetGroup; title: string; description: string }> = [
   { id: "system", title: "System", description: "macOS appearance and desktop" },
   { id: "browser", title: "Browsers", description: "Browser frame, tabs, toolbar, and new tab page" },
   { id: "terminal", title: "Terminal Emulators", description: "Detected terminals and active sessions" },
-  { id: "developer", title: "Editors & IDEs", description: "Code editor color schemes" },
+  { id: "developer", title: "Developer Apps", description: "Developer app and editor themes" },
   { id: "tui", title: "Terminal Tools", description: "Command-line interfaces" },
   { id: "custom", title: "Custom Integrations", description: "Locally added adapters" },
 ];

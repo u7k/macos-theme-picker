@@ -1,5 +1,5 @@
 import { environment } from "@raycast/api";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +18,13 @@ import {
   chromeThemeDirectory,
   renderChromeTheme,
 } from "../lib/chrome-theme";
+import {
+  captureCodexThemeState,
+  restoreCodexThemeConfig,
+  updateCodexThemeConfig,
+  type CodexThemeTextSnapshot,
+} from "../lib/codex-theme";
+import { nearestIStatTheme, renderIStatThemeDictionary } from "../lib/istat-theme";
 import {
   renderYaziFlavor,
   renderYaziTmTheme,
@@ -68,6 +75,16 @@ const TARGETS: Array<Omit<ThemeTarget, "detected"> & { detect: () => Promise<boo
     detail: "Theme wallpaper",
     icon: "Finder",
     detect: async () => true,
+  },
+  {
+    id: "istat-menus",
+    name: "iStat Menus",
+    kind: "gui",
+    group: "system",
+    detail: "Nearest native menu color (version 7)",
+    icon: "iStat Menus",
+    restartRequired: true,
+    detect: detectIStatMenus7,
   },
   {
     id: "chrome",
@@ -171,6 +188,16 @@ const TARGETS: Array<Omit<ThemeTarget, "detected"> & { detect: () => Promise<boo
     detect: () => appExists("Xcode.app"),
   },
   {
+    id: "codex-app",
+    name: "Codex",
+    kind: "gui",
+    group: "developer",
+    detail: "Custom UI palette and matching code theme",
+    icon: "ChatGPT",
+    restartRequired: true,
+    detect: () => appExistsAny(["ChatGPT.app", "Codex.app"]),
+  },
+  {
     id: "nvim",
     name: "Neovim",
     kind: "tui",
@@ -233,6 +260,9 @@ async function applyTarget(target: ThemeTarget, theme: ThemeDefinition) {
       case "wallpaper":
         await applyWallpaper(theme);
         break;
+      case "istat-menus":
+        await applyIStatMenus(theme);
+        break;
       case "chrome":
         return await applyChrome(target, theme);
       case "terminal":
@@ -264,6 +294,9 @@ async function applyTarget(target: ThemeTarget, theme: ThemeDefinition) {
         break;
       case "xcode":
         await applyXcode(theme);
+        break;
+      case "codex-app":
+        await applyCodexApp(theme);
         break;
       case "nvim":
         await applyNeovim(theme);
@@ -297,6 +330,7 @@ async function restoreTarget(target: ThemeTarget) {
     else if (target.id === "accent") await restoreAccent();
     else if (target.id === "wallpaper") await restoreWallpaper();
     else if (target.id === "chrome") return await restoreChrome(target);
+    else if (target.id === "istat-menus") await restoreIStatMenus();
     else if (target.id === "terminal") await restoreTerminal();
     else if (target.id === "iterm2") {
       await restoreITerm2();
@@ -315,6 +349,9 @@ async function restoreTarget(target: ThemeTarget) {
           original,
         ]);
       return result(target, "applied", "Restored original Xcode theme");
+    } else if (target.id === "codex-app") {
+      await restoreCodexApp();
+      return result(target, "applied", "Restored original Codex theme", true);
     } else {
       const count = await restoreSnapshotFiles(target.id);
       if (target.id === "btop") await reloadBtop();
@@ -339,6 +376,29 @@ async function appExists(appName: string, systemUtilities = false): Promise<bool
 
 async function appExistsAny(appNames: string[]): Promise<boolean> {
   return (await Promise.all(appNames.map((appName) => appExists(appName)))).some(Boolean);
+}
+
+async function detectIStatMenus7(): Promise<boolean> {
+  const candidates = [
+    path.join("/Applications", "iStat Menus.app"),
+    path.join(home, "Applications", "iStat Menus.app"),
+  ];
+  for (const applicationPath of candidates) {
+    if (!(await pathExists(applicationPath))) continue;
+    try {
+      const version = (
+        await runFile("/usr/libexec/PlistBuddy", [
+          "-c",
+          "Print :CFBundleShortVersionString",
+          path.join(applicationPath, "Contents", "Info.plist"),
+        ])
+      ).stdout.trim();
+      return /^7(?:\.|$)/.test(version);
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 async function applyChrome(target: ThemeTarget, theme: ThemeDefinition) {
@@ -512,6 +572,81 @@ async function restoreWallpaper(): Promise<void> {
     ],
     60_000,
   );
+}
+
+const ISTAT_MENUS_DOMAIN = "com.bjango.istatmenus.menubar.7";
+const ISTAT_MENUS_PLIST = path.join(home, "Library", "Preferences", `${ISTAT_MENUS_DOMAIN}.plist`);
+
+async function applyIStatMenus(theme: ThemeDefinition): Promise<void> {
+  await snapshotValue(
+    "istat-menus",
+    "darkTheme",
+    await readPlistValue(ISTAT_MENUS_PLIST, ":Menu:Theme:Dark"),
+  );
+  await snapshotValue(
+    "istat-menus",
+    "lightTheme",
+    await readPlistValue(ISTAT_MENUS_PLIST, ":Menu:Theme:Light"),
+  );
+  const color = nearestIStatTheme(theme.palette.accent);
+  await runFile("/usr/bin/defaults", [
+    "write",
+    ISTAT_MENUS_DOMAIN,
+    "Menu",
+    "-dict-add",
+    "Theme",
+    renderIStatThemeDictionary(color, color),
+  ]);
+}
+
+async function restoreIStatMenus(): Promise<void> {
+  const dark = (await getSnapshotValue("istat-menus", "darkTheme")) ?? "system";
+  const light = (await getSnapshotValue("istat-menus", "lightTheme")) ?? "system";
+  await runFile("/usr/bin/defaults", [
+    "write",
+    ISTAT_MENUS_DOMAIN,
+    "Menu",
+    "-dict-add",
+    "Theme",
+    renderIStatThemeDictionary(dark, light),
+  ]);
+}
+
+async function readPlistValue(plistPath: string, keyPath: string): Promise<string | null> {
+  if (!(await pathExists(plistPath))) return null;
+  try {
+    return (await runFile("/usr/libexec/PlistBuddy", ["-c", `Print ${keyPath}`, plistPath])).stdout.trim();
+  } catch {
+    return null;
+  }
+}
+
+function codexConfigPath(): string {
+  const configured = process.env.CODEX_HOME;
+  const codexHome = configured ? resolveHomePath(configured) : path.join(home, ".codex");
+  return path.join(codexHome, "config.toml");
+}
+
+async function applyCodexApp(theme: ThemeDefinition): Promise<void> {
+  const configPath = codexConfigPath();
+  const configExisted = await pathExists(configPath);
+  const existing = configExisted ? await readFile(configPath, "utf8") : "";
+  await snapshotValue("codex-app", "configPath", configPath);
+  await snapshotValue("codex-app", "configExisted", String(configExisted));
+  await snapshotValue("codex-app", "themeState", JSON.stringify(captureCodexThemeState(existing)));
+  await atomicWrite(configPath, updateCodexThemeConfig(existing, theme));
+}
+
+async function restoreCodexApp(): Promise<void> {
+  const configPath = (await getSnapshotValue("codex-app", "configPath")) ?? codexConfigPath();
+  const serialized = await getSnapshotValue("codex-app", "themeState");
+  if (!serialized) throw new Error("No original Codex theme snapshot found");
+  const snapshot = JSON.parse(serialized) as CodexThemeTextSnapshot;
+  const existing = (await pathExists(configPath)) ? await readFile(configPath, "utf8") : "";
+  const restored = restoreCodexThemeConfig(existing, snapshot);
+  const configExisted = await getSnapshotValue("codex-app", "configExisted");
+  if (configExisted === "false" && !restored.trim()) await rm(configPath, { force: true });
+  else await atomicWrite(configPath, restored);
 }
 
 async function applyTerminal(theme: ThemeDefinition): Promise<void> {

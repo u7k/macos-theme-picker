@@ -18,13 +18,13 @@ Theme Picker is a Raycast extension that brings the [built-in Omarchy themes](ht
 
 ## Supported integrations
 
-| Group            | Applications and settings                                     |
-| ---------------- | ------------------------------------------------------------- |
-| macOS            | Light/dark appearance, system accent color, desktop wallpaper |
-| Browsers         | Google Chrome                                                 |
-| Terminals        | Terminal, Warp, Ghostty, iTerm2, Alacritty, Kitty, WezTerm    |
-| Editors and IDEs | Visual Studio Code, Cursor, Xcode                             |
-| Terminal tools   | Neovim, Starship, Yazi, btop                                  |
+| Group          | Applications and settings                                                    |
+| -------------- | ---------------------------------------------------------------------------- |
+| macOS          | Light/dark appearance, system accent color, desktop wallpaper, iStat Menus 7 |
+| Browsers       | Google Chrome                                                                |
+| Terminals      | Terminal, Warp, Ghostty, iTerm2, Alacritty, Kitty, WezTerm                   |
+| Developer apps | Codex, Visual Studio Code, Cursor, Xcode                                     |
+| Terminal tools | Neovim, Starship, Yazi, btop                                                 |
 
 Terminal, Warp, Ghostty, iTerm2, Alacritty, Kitty, WezTerm, VS Code, and Cursor receive the same canonical ANSI 0–15 role mapping as the bundled palettes. Terminal preserves its ANSI table because macOS does not expose it through Terminal's scripting interface, while its background, foreground, bold, and cursor colors are applied to the default profile and every open tab.
 
@@ -43,6 +43,16 @@ Theme Picker generates a permissionless Manifest V3 theme named **Theme Picker �
 After later theme changes, click **Reload** on the Theme Picker — Chrome card. Theme Picker updates only its generated manifest; it does not read or edit Chrome profiles, preferences, browsing data, extensions, or enterprise policies. Repeat the one-time Load unpacked step in every Chrome profile where the theme should be available.
 
 To restore Chrome, open **Manage Theme Integrations → Google Chrome → Restore Original**, then remove Theme Picker — Chrome. Chrome returns to its default theme. If you previously used a Chrome Web Store theme, select or reinstall it afterward. The generated folder is intentionally kept in place until you remove the unpacked theme.
+
+### Codex
+
+When the ChatGPT or Codex desktop app is installed, Theme Picker updates its native custom UI theme with the selected surface, text, accent, and semantic colors. For a built-in theme that Codex also provides, the matching code theme is selected; custom themes and unmatched built-in themes leave the current code theme unchanged. Restart the desktop app to load the change.
+
+Theme Picker edits only theme-related keys in the Codex configuration and preserves unrelated settings. **Restore Original** restores the captured theme fields without reverting unrelated changes made afterward. Codex desktop theme support follows the app's [official appearance and custom theme settings](https://learn.chatgpt.com/docs/changelog).
+
+### iStat Menus
+
+For iStat Menus 7, Theme Picker maps the selected accent to the nearest native iStat menu color: red, orange, yellow, green, blue, purple, pink, or graphite. It changes only the light and dark global menu theme preferences; monitoring, layout, sensor, notification, and license settings remain untouched. Restart iStat Menus to load the change. **Restore Original** returns both menu theme preferences to their captured values.
 
 ## Run locally
 
