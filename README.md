@@ -54,6 +54,12 @@ Theme Picker edits only theme-related keys in the Codex configuration and preser
 
 For iStat Menus 7, Theme Picker maps the selected accent to the nearest native iStat menu color: red, orange, yellow, green, blue, purple, pink, or graphite. It changes only the light and dark global menu theme preferences; monitoring, layout, sensor, notification, and license settings remain untouched. Restart iStat Menus to load the change. **Restore Original** returns both menu theme preferences to their captured values.
 
+### Vicinae
+
+Vicinae is automatically detected and listed under System. Theme Picker generates a TOML palette at `$XDG_DATA_HOME/vicinae/themes/theme-picker.toml` (default: `~/.local/share/vicinae/themes/theme-picker.toml`) and activates it automatically using `vicinae theme set theme-picker`. No manual action is needed on success. This follows the [Vicinae theming documentation](https://docs.vicinae.com/theming/getting-started). If activation fails, the results provide the error, generated file, and recovery instructions. Vicinae controls which system appearance slot the theme is assigned to.
+
+**Restore Original** restores the theme file and `settings.json` snapshot from before the first application; later Vicinae settings edits will also be reverted. Restart Vicinae after restoring.
+
 ## Run locally
 
 Theme Picker is designed to work as a local Raycast extension and does not need to be submitted to the Raycast Store.
@@ -82,6 +88,15 @@ Keep `npm run dev` running while developing. Raycast reloads extension changes a
 - `Manage Theme Integrations`
 
 Use `npm run build` when you want a local production build.
+
+### Vicinae on macOS
+
+Run `npm run install:vicinae`, then restart Vicinae and search for **Theme Picker**.
+This installs the same three commands using Vicinae's Raycast compatibility layer.
+Run the command again after updating the source. Previous installations are kept as
+timestamped backups under the Vicinae data directory. `XDG_DATA_HOME` is respected.
+Raycast and Vicinae keep separate selections, custom themes, and restore history;
+avoid alternating hosts when managing the same app's original configuration.
 
 ## Using Theme Picker
 

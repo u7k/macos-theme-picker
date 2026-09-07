@@ -255,7 +255,7 @@ function ApplyResults({
             <ActionPanel>
               {result.followUp?.revealPath ? (
                 <Action.ShowInFinder
-                  title="Show Folder for Load Unpacked"
+                  title={result.targetId === "chrome" ? "Show Folder for Load Unpacked" : "Show Theme File"}
                   path={result.followUp.revealPath}
                 />
               ) : null}

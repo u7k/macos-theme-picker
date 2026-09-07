@@ -39,6 +39,7 @@
   "scripts": {
     "build": "ray build -e dist",
     "dev": "ray develop",
+    "install:vicinae": "npm run build && tsx scripts/install-vicinae.ts",
     "lint": "eslint src scripts tests && prettier --check 'src/**/*.{ts,tsx}' 'scripts/**/*.ts' 'tests/**/*.ts'",
     "lint:store": "ray lint",
     "fix-lint": "eslint src scripts tests --fix && prettier --write 'src/**/*.{ts,tsx}' 'scripts/**/*.ts' 'tests/**/*.ts'",

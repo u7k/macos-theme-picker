@@ -4,6 +4,7 @@ import { parse } from "smol-toml";
 import { beforeAll, describe, expect, it } from "vitest";
 import { validatePalette } from "../src/lib/palette";
 import {
+  renderNeovimTheme,
   renderYaziFlavor,
   renderYaziTmTheme,
   updateStarshipConfig,
@@ -31,6 +32,17 @@ beforeAll(async () => {
 });
 
 describe("terminal tool themes", () => {
+  it("reapplies the Neovim palette after a colorscheme or LazyVim startup overrides it", () => {
+    const rendered = renderNeovimTheme(theme);
+
+    expect(rendered).toContain('vim.g.colors_name = "theme-picker"');
+    expect(rendered).toContain('vim.api.nvim_create_autocmd("ColorScheme"');
+    expect(rendered).toContain('pattern = "VeryLazy"');
+    expect(rendered).toContain(
+      `{ fg = ${JSON.stringify(theme.palette.foreground)}, bg = ${JSON.stringify(theme.palette.background)} }`,
+    );
+  });
+
   it("activates a generated Starship palette while preserving prompt layout", () => {
     const existing = `format = """\\
 [](fg:blue)\\
