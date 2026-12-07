@@ -23,7 +23,7 @@ Theme Picker is a Raycast extension that brings the [built-in Omarchy themes](ht
 | macOS          | Light/dark appearance, system accent color, desktop wallpaper, iStat Menus 7 |
 | Browsers       | Google Chrome                                                                |
 | Terminals      | Terminal, Warp, Ghostty, iTerm2, Alacritty, Kitty, WezTerm                   |
-| Developer apps | Codex, Visual Studio Code, Cursor, Xcode                                     |
+| Developer apps | Antigravity, Codex, Visual Studio Code, Cursor, Xcode                                     |
 | Terminal tools | Neovim, Starship, Yazi, btop                                                 |
 
 Terminal, Warp, Ghostty, iTerm2, Alacritty, Kitty, WezTerm, VS Code, and Cursor receive the same canonical ANSI 0–15 role mapping as the bundled palettes. Terminal preserves its ANSI table because macOS does not expose it through Terminal's scripting interface, while its background, foreground, bold, and cursor colors are applied to the default profile and every open tab.
@@ -43,6 +43,12 @@ Theme Picker generates a permissionless Manifest V3 theme named **Theme Picker �
 After later theme changes, click **Reload** on the Theme Picker — Chrome card. Theme Picker updates only its generated manifest; it does not read or edit Chrome profiles, preferences, browsing data, extensions, or enterprise policies. Repeat the one-time Load unpacked step in every Chrome profile where the theme should be available.
 
 To restore Chrome, open **Manage Theme Integrations → Google Chrome → Restore Original**, then remove Theme Picker — Chrome. Chrome returns to its default theme. If you previously used a Chrome Web Store theme, select or reinstall it afterward. The generated folder is intentionally kept in place until you remove the unpacked theme.
+
+### Antigravity
+
+The Antigravity desktop app is detected once it has created `~/.gemini/config/config.json`. Theme Picker updates the selected light or dark theme's background, text, code, and accent colors in `userSettings` and switches to that appearance mode. The running app reloads these settings automatically; no restart or manual action is needed. This integration targets the desktop app, not the older Antigravity IDE.
+
+Only the theme settings are captured for **Restore Original**. Permissions, plugins, and other preferences, including changes made after applying a theme, are preserved. Invalid configuration files are left unchanged and reported as an error.
 
 ### Codex
 

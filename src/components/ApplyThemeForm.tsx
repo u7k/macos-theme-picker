@@ -56,7 +56,6 @@ export function ApplyThemeForm({ theme }: { theme: ThemeDefinition }) {
   }, []);
 
   const detected = useMemo(() => adapters.filter((adapter) => adapter.target.detected), [adapters]);
-  const unavailable = useMemo(() => adapters.filter((adapter) => !adapter.target.detected), [adapters]);
   const selectedCount = detected.filter((adapter) => selections[adapter.target.id]).length;
 
   if (results) return <ApplyResults theme={theme} results={results} onDone={pop} />;
@@ -152,15 +151,6 @@ export function ApplyThemeForm({ theme }: { theme: ThemeDefinition }) {
           />
         );
       })}
-      {unavailable.length ? (
-        <>
-          <Form.Separator />
-          <Form.Description
-            title="Also Supported"
-            text={`Not detected: ${unavailable.map((adapter) => adapter.target.name).join(" · ")}`}
-          />
-        </>
-      ) : null}
       <Form.Separator />
       <Form.Description
         title="More Apps"

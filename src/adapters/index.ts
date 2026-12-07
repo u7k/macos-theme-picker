@@ -24,6 +24,12 @@ import {
   updateCodexThemeConfig,
   type CodexThemeTextSnapshot,
 } from "../lib/codex-theme";
+import {
+  captureAntigravityThemeState,
+  restoreAntigravityThemeConfig,
+  updateAntigravityThemeConfig,
+  type AntigravityThemeSnapshot,
+} from "../lib/antigravity-theme";
 import { nearestIStatTheme, renderIStatThemeDictionary } from "../lib/istat-theme";
 import { renderVicinaeTheme, vicinaeThemePath } from "../lib/vicinae-theme";
 import {
@@ -198,6 +204,15 @@ const TARGETS: Array<Omit<ThemeTarget, "detected"> & { detect: () => Promise<boo
     detect: () => appExists("Xcode.app"),
   },
   {
+    id: "antigravity",
+    name: "Antigravity",
+    kind: "gui",
+    group: "developer",
+    detail: "Desktop app background, text, and accent colors",
+    icon: "Antigravity",
+    detect: detectAntigravity,
+  },
+  {
     id: "codex-app",
     name: "Codex",
     kind: "gui",
@@ -307,6 +322,9 @@ async function applyTarget(target: ThemeTarget, theme: ThemeDefinition) {
       case "xcode":
         await applyXcode(theme);
         break;
+      case "antigravity":
+        await applyAntigravity(theme);
+        break;
       case "codex-app":
         await applyCodexApp(theme);
         break;
@@ -361,6 +379,9 @@ async function restoreTarget(target: ThemeTarget) {
           original,
         ]);
       return result(target, "applied", "Restored original Xcode theme");
+    } else if (target.id === "antigravity") {
+      await restoreAntigravity();
+      return result(target, "applied", "Restored original Antigravity theme");
     } else if (target.id === "codex-app") {
       await restoreCodexApp();
       return result(target, "applied", "Restored original Codex theme", true);
@@ -666,6 +687,46 @@ async function readPlistValue(plistPath: string, keyPath: string): Promise<strin
   } catch {
     return null;
   }
+}
+
+async function detectAntigravity(): Promise<boolean> {
+  if (!(await pathExists(antigravityConfigPath()))) return false;
+  const applicationRoots = ["/Applications", path.join(home, "Applications")];
+  const installed = await Promise.all(
+    applicationRoots.map((root) =>
+      pathExists(path.join(root, "Antigravity.app", "Contents", "Resources", "app.asar")),
+    ),
+  );
+  return installed.some(Boolean);
+}
+
+function antigravityConfigPath(): string {
+  return path.join(home, ".gemini", "config", "config.json");
+}
+
+async function readAntigravityConfig(configPath: string): Promise<string> {
+  if (!(await pathExists(configPath))) {
+    throw new Error("Open the Antigravity desktop app once to create its configuration, then try again.");
+  }
+  return readFile(configPath, "utf8");
+}
+
+async function applyAntigravity(theme: ThemeDefinition): Promise<void> {
+  const configPath = antigravityConfigPath();
+  const existing = await readAntigravityConfig(configPath);
+  const updated = updateAntigravityThemeConfig(existing, theme);
+  await snapshotValue("antigravity", "configPath", configPath);
+  await snapshotValue("antigravity", "themeState", JSON.stringify(captureAntigravityThemeState(existing)));
+  await atomicWrite(configPath, updated);
+}
+
+async function restoreAntigravity(): Promise<void> {
+  const configPath = (await getSnapshotValue("antigravity", "configPath")) ?? antigravityConfigPath();
+  const serialized = await getSnapshotValue("antigravity", "themeState");
+  if (!serialized) throw new Error("No original Antigravity theme snapshot found");
+  const snapshot = JSON.parse(serialized) as AntigravityThemeSnapshot;
+  const existing = await readAntigravityConfig(configPath);
+  await atomicWrite(configPath, restoreAntigravityThemeConfig(existing, snapshot));
 }
 
 function codexConfigPath(): string {
