@@ -7,7 +7,8 @@ import { applyEdits, modify, parse as parseJsonc } from "jsonc-parser/lib/esm/ma
 import { parse as parseToml } from "smol-toml";
 import type { ThemeAdapter, ThemeTarget } from "../types/integration";
 import type { ThemeDefinition, ThemePalette } from "../types/theme";
-import { nearestMacAccent, rgb } from "../lib/colors";
+import { renderXcodeTheme, xcodePreferences, xcodeWorkspaceTheme, xcodeRecipeId } from "../lib/xcode-theme";
+import { nearestMacAccent } from "../lib/colors";
 import { atomicWrite, ensureDirectory, pathExists } from "../lib/fs";
 import { commandExists, runFile } from "../lib/process";
 import { getSnapshotValue, restoreSnapshotFiles, snapshotFile, snapshotValue } from "../lib/snapshots";
@@ -366,19 +367,27 @@ async function restoreTarget(target: ThemeTarget) {
       await restoreITerm2();
       return result(target, "applied", "Restored original iTerm2 profile");
     } else if (target.id === "xcode") {
-      const original = await getSnapshotValue("xcode", "currentTheme");
       await restoreSnapshotFiles("xcode");
-      if (original == null)
-        await runFile("/usr/bin/defaults", ["delete", "com.apple.dt.Xcode", "XCFontAndColorCurrentTheme"]);
-      else
-        await runFile("/usr/bin/defaults", [
-          "write",
-          "com.apple.dt.Xcode",
-          "XCFontAndColorCurrentTheme",
-          "-string",
-          original,
-        ]);
-      return result(target, "applied", "Restored original Xcode theme");
+      for (const [key, preference] of Object.entries(xcodePreferences)) {
+        const original = await getSnapshotValue("xcode", key);
+        if (original === undefined) continue;
+        if (original !== null)
+          await runFile("/usr/bin/defaults", [
+            "write",
+            "com.apple.dt.Xcode",
+            preference,
+            "-string",
+            original,
+          ]);
+        else if ((await defaultsRead("com.apple.dt.Xcode", preference)) !== null)
+          await runFile("/usr/bin/defaults", ["delete", "com.apple.dt.Xcode", preference]);
+      }
+      const workspace = await getSnapshotValue("xcode", "workspaceThemeSettings");
+      if (workspace === null && (await defaultsRead("com.apple.dt.Xcode", xcodeWorkspaceKey)) !== null)
+        await runFile("/usr/bin/defaults", ["delete", "com.apple.dt.Xcode", xcodeWorkspaceKey]);
+      else if (typeof workspace === "string")
+        await writeXcodeWorkspaceSettings(Buffer.from(workspace, "base64"));
+      return result(target, "applied", "Restored original Xcode theme; reopen Xcode to finish", true);
     } else if (target.id === "antigravity") {
       await restoreAntigravity();
       return result(target, "applied", "Restored original Antigravity theme");
@@ -993,31 +1002,65 @@ async function applyCodeTheme(theme: ThemeDefinition, product: "vscode" | "curso
   await atomicWrite(settingsPath, applyEdits(existing, edits));
 }
 
-async function applyXcode(theme: ThemeDefinition): Promise<void> {
-  const themeFileName = `Theme Picker — ${theme.name}.xccolortheme`;
-  const target = path.join(
-    home,
-    "Library",
-    "Developer",
-    "Xcode",
-    "UserData",
-    "FontAndColorThemes",
-    themeFileName,
-  );
-  await snapshotFile("xcode", target);
-  await snapshotValue(
-    "xcode",
-    "currentTheme",
-    await defaultsRead("com.apple.dt.Xcode", "XCFontAndColorCurrentTheme"),
-  );
-  await atomicWrite(target, renderXcodeTheme(theme));
+const xcodeWorkspaceKey = "DVTWorkspaceThemeSettings";
+
+async function writeXcodeWorkspaceSettings(data: Buffer) {
   await runFile("/usr/bin/defaults", [
     "write",
     "com.apple.dt.Xcode",
-    "XCFontAndColorCurrentTheme",
-    "-string",
-    themeFileName,
+    xcodeWorkspaceKey,
+    "-data",
+    data.toString("hex"),
   ]);
+}
+
+async function applyXcode(theme: ThemeDefinition): Promise<void> {
+  const name = `Theme Picker — ${theme.name.replaceAll("/", "-")}`.normalize("NFC");
+  const directory = path.join(home, "Library/Developer/Xcode/UserData/FontAndColorThemes");
+  const bundle = await firstExistingPath([
+    "/Applications/Xcode.app",
+    path.join(home, "Applications/Xcode.app"),
+  ]);
+  const version = await readPlistValue(
+    path.join(bundle, "Contents/Info.plist"),
+    "CFBundleShortVersionString",
+  );
+  const modern = Number.parseInt(version ?? "", 10) >= 27;
+  if (modern) {
+    const preferencePath = path.join(home, "Library/Preferences/com.apple.dt.Xcode.plist");
+    const exists = (await defaultsRead("com.apple.dt.Xcode", xcodeWorkspaceKey)) !== null;
+    const previous = exists
+      ? (
+          await runFile("/usr/bin/plutil", ["-extract", xcodeWorkspaceKey, "raw", "-o", "-", preferencePath])
+        ).stdout.trim()
+      : null;
+    const settings = previous === null ? {} : JSON.parse(Buffer.from(previous, "base64").toString("utf8"));
+    if (!settings || typeof settings !== "object" || Array.isArray(settings))
+      throw new Error("Xcode workspace theme settings could not be read.");
+    await snapshotValue("xcode", "workspaceThemeSettings", previous);
+    const target = path.join(directory, name + ".xcworkspacecolortheme");
+    await snapshotFile("xcode", target);
+    await atomicWrite(target, JSON.stringify(xcodeWorkspaceTheme(theme), null, 2));
+    const choice = { savedRecipe: { _0: xcodeRecipeId(name) } };
+    await writeXcodeWorkspaceSettings(
+      Buffer.from(JSON.stringify({ ...settings, dark: choice, light: choice })),
+    );
+    return;
+  }
+  const template = path.join(
+    bundle,
+    "Contents/SharedFrameworks/DVTUserInterfaceKit.framework/Resources/FontAndColorThemes",
+    `Default (${theme.mode === "dark" ? "Dark" : "Light"}).xccolortheme`,
+  );
+  const content = await renderXcodeTheme(theme, template);
+  const themeFileName = name + ".xccolortheme";
+  const target = path.join(directory, themeFileName);
+  await snapshotFile("xcode", target);
+  for (const [key, preference] of Object.entries(xcodePreferences))
+    await snapshotValue("xcode", key, await defaultsRead("com.apple.dt.Xcode", preference));
+  await atomicWrite(target, content);
+  for (const preference of Object.values(xcodePreferences))
+    await runFile("/usr/bin/defaults", ["write", "com.apple.dt.Xcode", preference, "-string", themeFileName]);
 }
 
 async function applyNeovim(theme: ThemeDefinition): Promise<void> {
@@ -1123,33 +1166,6 @@ function renderCodeTheme(theme: ThemeDefinition) {
       { scope: ["constant.numeric", "constant.language"], settings: { foreground: p.orange } },
     ],
   };
-}
-
-function renderXcodeTheme(theme: ThemeDefinition): string {
-  const p = theme.palette;
-  const color = (hex: string) =>
-    `${rgb(hex)
-      .map((channel) => (channel / 255).toFixed(6))
-      .join(" ")} 1`;
-  const values: Record<string, string> = {
-    DVTSourceTextBackground: color(p.background),
-    DVTSourceTextInsertionPointColor: color(p.accent),
-    DVTSourceTextSelectionColor: color(p.selection),
-    DVTSourceTextSyntaxPlainTextColor: color(p.foreground),
-    DVTSourceTextSyntaxCommentsColor: color(p.dark_foreground),
-    DVTSourceTextSyntaxStringsColor: color(p.green),
-    DVTSourceTextSyntaxNumbersColor: color(p.orange),
-    DVTSourceTextSyntaxKeywordsColor: color(p.magenta),
-    DVTSourceTextSyntaxIdentifiersColor: color(p.foreground),
-    DVTSourceTextSyntaxPreprocessorKeywordsColor: color(p.yellow),
-    DVTSourceTextSyntaxTypeDeclarationColor: color(p.cyan),
-    DVTSourceTextSyntaxOtherDeclarationColor: color(p.blue),
-    DVTSourceTextSyntaxURLsColor: color(p.bright_blue),
-  };
-  const entries = Object.entries(values)
-    .map(([key, value]) => `\t<key>${key}</key>\n\t<string>${value}</string>`)
-    .join("\n");
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n${entries}\n\t<key>DVTSourceTextSyntaxFonts</key>\n\t<dict/>\n</dict>\n</plist>\n`;
 }
 
 function renderBtopTheme(p: ThemePalette): string {
